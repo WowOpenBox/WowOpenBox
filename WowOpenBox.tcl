@@ -1797,7 +1797,7 @@ set isPaused 0
 set pauseSchedule {}
 
 proc PeriodicChecks {} {
-    global settings isPaused prevOL mouseFollow maxNumW pauseSchedule lastFocusWindow slot2handle
+    global settings isPaused prevOL mouseFollow maxNumW pauseSchedule lastFocusWindow slot2handle lastForeground
     after cancel $pauseSchedule
     set pauseSchedule {}
     set freeSlot [FirstFreeSlot]
@@ -1808,6 +1808,13 @@ proc PeriodicChecks {} {
         }
     }
     CheckWindowsExist
+    # a game window back in front (click, Alt-Tab): so are the mirrored layout's mirrors
+    if {![catch {twapi::get_foreground_window} fg] && $fg != ""} {
+        if {[IsOurs $fg] == 3 && (![info exists lastForeground] || $fg ne $lastForeground) && [LayoutMirrored]} {
+            RaiseLayoutMirrors
+        }
+        set lastForeground $fg
+    }
     if {$settings(mouseWatchInterval)} {
         set pauseSchedule [after $settings(mouseWatchInterval) PeriodicChecks]
     }
@@ -4201,6 +4208,10 @@ proc ResetAll {} {
     }
     UpdateHandles
     CheckAutoKill
+    if {[LayoutMirrored]} {
+        # after the windows' Foreground above
+        RaiseLayoutMirrors
+    }
     Debug "All reset complete: lg $lastGood, fb $firstBad, mx $maxNumW, next $nextWindow"
 }
 
@@ -5625,6 +5636,7 @@ proc LayoutMirrorsRefresh {} {
         return
     }
     set created 0
+    set shown 0
     for {set p 2} {$p <= $settings(numWindows)} {incr p} {
         if {![ValidWindowSettingsN $p]} {
             continue
@@ -5666,6 +5678,7 @@ proc LayoutMirrorsRefresh {} {
             wm deiconify $t
             update idletasks
             MirrorClickThrough $t 0
+            set shown 1
         }
         lassign $csize cw ch
         # fixed spots: the main window's own area shows it dimmed (just its opacity changes on a swap)
@@ -5674,6 +5687,9 @@ proc LayoutMirrorsRefresh {} {
             set opacity 90
         }
         MirrorThumbnail L$p $t $n [list 0 0 $cw $ch] [MirrorFit $cw $ch $w $h] $opacity
+    }
+    if {$shown} {
+        RaiseLayoutMirrors
     }
     if {$created} {
         UpdateHandles
@@ -5698,6 +5714,26 @@ proc RaiseMain {} {
     }
     # HWND_TOP, SWP_NOSIZE|SWP_NOMOVE|SWP_NOACTIVATE|SWP_NOOWNERZORDER|SWP_NOSENDCHANGING|SWP_ASYNCWINDOWPOS
     twapi::SetWindowPos $slot2handle($n) 0 0 0 0 0 0x4613
+    RaiseLayoutMirrors
+}
+
+# The mirrored layout's mirrors go over other applications' windows too, like main.
+# HWND_TOP doesn't move them above other apps' windows when we aren't the foreground app
+# (it only reorders ours): HWND_TOPMOST then HWND_NOTOPMOST does (top of the normal windows)
+proc RaiseLayoutMirrors {} {
+    foreach t [winfo children .] {
+        if {![regexp {^\.lmirror\d+$} $t] || [wm state $t] ne "normal"} {
+            continue
+        }
+        set wh [list [expr {[wm frame $t]}] HWND]
+        # SWP_NOSIZE|SWP_NOMOVE|SWP_NOACTIVATE|SWP_NOOWNERZORDER|SWP_NOSENDCHANGING
+        catch {
+            twapi::SetWindowPos $wh {-1 HWND} 0 0 0 0 0x613
+            if {![wm attributes $t -topmost]} {
+                twapi::SetWindowPos $wh {-2 HWND} 0 0 0 0 0x613
+            }
+        }
+    }
 }
 
 # Puts game window wh just under the main one (always allowed, unlike raising main above
