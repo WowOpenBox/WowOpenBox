@@ -108,3 +108,65 @@ set stacked 0
 set mirrored 0
 FindExisting
 Check "regular startup doesn't stack" $stacked 0
+
+# The capture of the last missing window brings Secure Copy Paste in front
+LoadProcs $env(OMB_TEST_APP)
+proc Debug {msg} {}
+proc FixedSpots {} {return 0}
+proc RealPosition {n} {return $n}
+proc LayoutMirrored {} {return 0}
+proc OverlayLabels {} {}
+foreach p {GetX GetY GetWidth GetHeight} {proc $p {} {return 0}}
+proc Update {args} {}
+proc updateListBox {n w wname} {
+    global slot2handle settings
+    set slot2handle($n) $w
+    if {$n > $settings(numWindows)} {set settings(numWindows) $n}
+}
+set deferred {}
+proc Defer {time cmd} {global deferred; lappend deferred $cmd}
+set stayOnTop 0
+array unset slot2handle
+set settings(numWindows) 2
+set nextWindow 1
+PostCapture {0x1 HWND} "WoW 1"
+Check "one still missing" $deferred {}
+set nextWindow 2
+PostCapture {0x2 HWND} "WoW 2"
+Check "last one captured" $deferred ClipboardToFront
+set deferred {}
+set nextWindow 3
+PostCapture {0x3 HWND} "WoW 3"
+Check "window added to the layout" $deferred {}
+
+update
+proc UpdateHandles {} {}
+proc RememberGeometry {args} {}
+proc tooltip {args} {}
+set fronts 0
+set accepted 1
+proc Foreground {w} {global fronts accepted; incr fronts; return $accepted}
+set clipboardValue {}
+set settings(clipboardAtStart) 0
+ClipboardToFront
+Check "not open, no auto open" [list [winfo exists .clip] $fronts] {0 0}
+array unset ourWindowHandles
+set settings(clipboardAtStart) 1
+ClipboardToFront
+update
+Check "auto open: opened, in front" [list [winfo exists .clip] $fronts] {1 1}
+Check "known as ours right away" $ourWindowHandles([TopLevelWindow [twapi::tkpath_to_hwnd .clip]]) 1
+set settings(clipboardAtStart) 0
+# (hidden in the tests)
+wm deiconify .
+wm iconify .clip
+ClipboardToFront
+update
+Check "open: in front, cursor in the box" [list [wm state .clip] $fronts [focus -lastfor .clip]] {normal 2 .clip.e}
+Check "above the main window" [lsearch -all -inline -regexp [wm stackorder .] {^\.(clip)?$}] {. .clip}
+Check "not left always on top" [list [wm attributes . -topmost] [wm attributes .clip -topmost]] {0 0}
+set accepted 0
+ClipboardToFront
+update
+Check "refused by Windows: no cursor in the box" [list $fronts [focus -lastfor .clip]] {3 .clip}
+destroy .clip

@@ -51,8 +51,9 @@ File > "Clipboard copy/paster..." window: type the password there (only *
 show), click Copy, then click in each WoW window's password box and press
 Ctrl-V. Close that window or click Clear when done: it erases the password
 (also from the clipboard). Options > "Auto open clipboard at startup" opens it
-every time. (OpenMultiBoxing also has a Broadcast button there, which types it
-in all the WoW windows at once.)
+every time. When it's open, it comes in front once all the WoW windows are
+there: click in its box and type the password. (OpenMultiBoxing also has a
+Broadcast button there, which types it in all the WoW windows at once.)
 
 Window order
 ------------
