@@ -1535,6 +1535,40 @@ proc ClipboardManager {} {
     RememberGeometry $tw clipGeometry 1
 }
 
+# All the game windows are there: if it's open (or set to auto open), Secure Copy Paste and the main window come
+# in front of them. Windows usually refuses to also give us the keyboard (the game had the last input): then no
+# cursor blinking in the entry box, as the keys would still go to the game; click in it first.
+proc ClipboardToFront {} {
+    global settings ourWindowHandles
+    if {!$settings(clipboardAtStart) && ![winfo exists .clip]} {
+        return
+    }
+    ClipboardManager
+    # when just created: shown before it's raised
+    update idletasks
+    if {[catch {
+        foreach t {. .clip} {
+            if {[wm state $t] ne "normal"} {
+                continue
+            }
+            set wh [TopLevelWindow [twapi::tkpath_to_hwnd $t]]
+            # already known as ours when PeriodicChecks sees it in front (UpdateHandles can need a retry, too late)
+            set ourWindowHandles($wh) 1
+            # above other apps' windows: HWND_TOPMOST then HWND_NOTOPMOST (see RaiseLayoutMirrors)
+            twapi::SetWindowPos $wh {-1 HWND} 0 0 0 0 0x613
+            twapi::SetWindowPos $wh {-2 HWND} 0 0 0 0 0x613
+        }
+        if {[Foreground $wh]} {
+            focus .clip.e
+        } else {
+            Debug "Secure Copy Paste raised, without the keyboard"
+            focus .clip
+        }
+    } err]} {
+        Debug "Unable to bring Secure Copy Paste in front: $err"
+    }
+}
+
 #### end of clipboard management ####
 
 proc CloseAllGames {{andExit 0}} {
@@ -3249,6 +3283,7 @@ proc Capture {} {
 
 proc PostCapture {w wname} {
     global nextWindow stayOnTop lastUpdate settings
+    set wasMissing [expr {[FirstFreeSlot] ne ""}]
     # Need to really update if we captured/forgot before
     catch {unset lastUpdate($w)}
     set n $nextWindow
@@ -3271,6 +3306,11 @@ proc PostCapture {w wname} {
         # the new window under main, or the others under it if it's main
         StackUnderMain
         MirrorsRefreshAll
+    }
+    # that was the last one missing (not for windows added to the layout one by one)
+    if {$wasMissing && [FirstFreeSlot] eq ""} {
+        # later: PeriodicChecks must see the game window in front first, to notice the change to ours
+        Defer 300 ClipboardToFront
     }
 }
 
